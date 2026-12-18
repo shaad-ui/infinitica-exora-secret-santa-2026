@@ -19,6 +19,7 @@
       "destination": "https://infinitica-exora-secret-santa-2026.netlify.app/api/:path*"
     },
     { "source": "/login", "destination": "/index.html" },
+    { "source": "/signup", "destination": "/index.html" },
     { "source": "/mission", "destination": "/index.html" },
     { "source": "/admin", "destination": "/index.html" }
   ]

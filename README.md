@@ -1,8 +1,8 @@
 # Infinitica Secret Santa 2026
 
-[Open the live site](https://infinitica-exora-secret-santa-2026.vercel.app/)
+[Open the live site](https://infixorasecrectsanta.netlify.app/)
 
-This archive contains the project source, assets, test suite, and deployment configuration. It has an empty starter roster and a blank environment template. Use the live site to join the existing exchange. To run an independent exchange, configure your own credentials and import your roster privately.
+This repository contains the project source, assets, test suite, and deployment configuration. It has an empty starter roster and a blank environment template. Use the live site to join the existing exchange. To run an independent exchange, configure your own credentials and import your roster privately.
 
 
 A private employee gift exchange with passwordless sign-in, an animated match reveal, wishlists, anonymous questions and an organizer dashboard.
@@ -73,6 +73,8 @@ See the [Netlify Database setup guide](https://docs.netlify.com/build/data-and-s
 Deploy `vercel.json` and `public/` to Vercel. The API rewrite uses the production Netlify service, which continues to own authentication, Gmail delivery, and PostgreSQL. Set `ADDITIONAL_APP_ORIGIN` in Netlify to the exact HTTPS production URL on Vercel and redeploy Netlify after changing it. Both sites use the same roster and draw, with separate sign-in cookies for each hostname.
 
 ## Employee email setup
+
+Participants can use **Sign up for gifts** to enter a name and email. The server saves the signup and adds it to the roster after the participant verifies the emailed code. Signup closes when the organizer launches the draw. Organizers sign in at **/admin**. After the draw, each participant can open their private match and see a short suggestion based on the wishlist.
 
 Employees can request a sign-in code from **Find my match** using their roster email. To use another inbox, select **Set up or change email**. The site sends a one-time setup key to the email already on their roster entry. After entering the key on the same page, they choose an email address and verify the sign-in code sent there. They can use their linked address for future sign-ins. For a roster entry without an email, the organizer can select **Create setup key** and share the key privately with that employee.
 

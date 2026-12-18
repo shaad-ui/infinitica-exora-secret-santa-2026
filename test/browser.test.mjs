@@ -60,7 +60,18 @@ test('desktop and mobile landing, email sign-in and accessible gift reveal', asy
   const organizer = (await app.auth(adminEmail)).cookie;
   const employeeA = 'browser-a@example.test';
   await app.api('admin/participant', { name: 'Browser Tester A', email: employeeA }, organizer);
-  await app.api('admin/participant', { name: 'Browser Tester B', email: 'browser-b@gmail.com' }, organizer);
+  const signupEmail = 'browser-b@example.test';
+  await mobile.getByRole('link', { name: 'Sign up for gifts', exact: true }).click();
+  await mobile.getByRole('heading', { name: 'Sign up for gifts', exact: true }).waitFor();
+  await mobile.getByLabel('Full name').fill('Browser Tester B');
+  await mobile.getByLabel('Email address for your code').fill(signupEmail);
+  await mobile.getByRole('button', { name: 'Email me a code', exact: true }).click();
+  await mobile.getByLabel('Eight-digit code').fill(await app.codeFor(signupEmail));
+  await mobile.getByRole('button', { name: 'Verify and sign in' }).click();
+  await mobile.getByRole('heading', { name: /Ho Ho Ho, Browser Tester B/ }).waitFor();
+  await mobile.getByLabel('Preferred gifts').fill('A pocket sketchbook');
+  await mobile.getByRole('button', { name: 'Save wishlist' }).click();
+  await mobile.getByText('Wishlist saved.', { exact: true }).waitFor();
   assert.equal((await app.api('admin/launch', { confirm: 'LAUNCH' }, organizer)).status, 200);
   await Promise.all([
     page.locator('.login-transition-scene').waitFor(),
@@ -88,10 +99,12 @@ test('desktop and mobile landing, email sign-in and accessible gift reveal', asy
   await page.getByRole('button', { name: 'Verify and sign in' }).click();
   await page.getByRole('heading', { name: /Ho Ho Ho/ }).waitFor();
   assert.equal(await page.locator('#recipient-name').count(), 0);
+  assert.equal(await page.getByText('Gift suggestion', { exact: true }).count(), 0);
   if (process.env.SCREENSHOT_DIR) await page.screenshot({ path: join(process.env.SCREENSHOT_DIR, 'unwrap.png'), fullPage: true });
   await page.getByRole('button', { name: 'Open My Match' }).last().focus();
   await page.keyboard.press('Enter');
   await page.locator('#recipient-name').waitFor();
+  await page.locator('.recipient-card').getByText(/A pocket sketchbook/).waitFor({ timeout: 3000 });
   assert.ok(await page.locator('#recipient-name').evaluate(node => node === document.activeElement));
   if (process.env.SCREENSHOT_DIR) await page.screenshot({ path: join(process.env.SCREENSHOT_DIR, 'opened.png'), fullPage: true });
   await page.reload();

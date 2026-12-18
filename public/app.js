@@ -32,7 +32,7 @@ function shell(content, poster = false) {
   <nav aria-label="Main navigation">${links}</nav><div class="header-actions">${session.signedIn && !poster
     ? '<button class="text-action" type="button" id="logout">Sign out</button>'
     : '<a href="' + destination + '">' + (session.employee ? 'My exchange' : session.admin ? 'Admin' : 'Log in') + '</a>'}</div></header>
-  ${content}<footer class="site-footer"><span class="footer-garland" aria-hidden="true"></span>${home}<span>Secret Santa 2026</span><a href="/#faq">Exchange FAQ</a></footer>`;
+  ${content}<footer class="site-footer"><span class="footer-garland" aria-hidden="true"></span>${home}<span>Secret Santa 2026</span><nav aria-label="Footer"><a href="/#faq">Exchange FAQ</a> · <a href="/admin">Organizer login</a></nav></footer>`;
   document.querySelector('#logout')?.addEventListener('click', async event => {
     event.currentTarget.disabled = true;
     try { await api('auth/logout', {}); location.assign('/'); }
@@ -125,7 +125,7 @@ function connectSnowfall() {
 function landing(event) {
   const destination = session.employee ? '/mission' : session.admin ? '/admin' : '/login';
   const steps = [
-    ['tag', 'Log in', 'Use your roster email or set up a different inbox from Find my match.'],
+    ['tag', 'Sign up', 'Enter your name and verify your email to join the exchange.'],
     ['letter', 'Open your match', 'Find out whose name you drew. Keep it quiet.'],
     ['gift', 'Bring a gift', 'Wrap something thoughtful and bring it to the exchange.']
   ];
@@ -147,6 +147,7 @@ function landing(event) {
         <h1 id="hero-heading"><span>Who’s your</span><span>Secret Santa?</span></h1>
         <p>Draw names. Swap wish lists. Keep the secret.</p>
         <a class="action primary" href="${destination}" ${session.signedIn ? '' : 'data-login-transition'}>${session.signedIn ? 'Open my exchange' : 'Find my match'}</a>
+        ${!session.signedIn && event.stage === 'draft' ? '<a class="action" href="/signup">Sign up for gifts</a>' : ''}
       </div>
       <button class="snowfall-toggle" id="snowfall-toggle" type="button">Pause snowfall</button>
       <div class="poster-event"><span>${exchangeDate(event.exchangeAt)}</span><span>Gift budget ${currency(event.budget)}</span></div>
@@ -282,10 +283,10 @@ if (route === '/login') {
   });
 }
 
-function login() {
-  let invitation = getInvitation();
+function login(organizer = false, signup = false) {
+  let invitation = organizer || signup ? undefined : getInvitation();
   shell(`<main class="auth" id="content"><div class="auth-picture" aria-hidden="true"><img src="/pine-left.svg" alt=""></div>
-    <section class="auth-card"><h1>Log in</h1>
+    <section class="auth-card"><h1>${signup ? 'Sign up for gifts' : organizer ? 'Organizer login' : 'Log in'}</h1>
       <p id="login-intro"></p>
       <div id="login-fields"></div><p class="privacy"> Your assignment is for your eyes only.</p>
     </section></main>`);
@@ -337,21 +338,24 @@ function login() {
     setupForm();
   };
   const emailForm = () => {
-    document.querySelector('#login-intro').textContent = invitation
+    document.querySelector('#login-intro').textContent = signup
+      ? 'Enter your full name and email. Verify the code we send to join the gift exchange.' : organizer
+      ? 'Enter the organizer email to receive a sign-in code.' : invitation
       ? 'Enter your name as it appears on the employee roster and the email address where you want your code.'
-      : 'Enter your name and the email already on your roster entry. Want to use a different inbox? Choose Set up or change email.';
+      : 'Enter your name and the email where you want your code. To link a new email to your roster entry, choose Set up or change email.';
     view.innerHTML = `<form>
-      <label for="full-name">Full name<input id="full-name" name="name" autocomplete="name" value="${escape(name)}" required maxlength="120"></label>
+      ${organizer ? '' : `<label for="full-name">Full name<input id="full-name" name="name" autocomplete="name" value="${escape(name)}" required maxlength="120"></label>`}
       <label for="email">Email address for your code<input id="email" name="email" type="email" autocomplete="email" value="${escape(email)}" required maxlength="254" placeholder="you@example.com"></label>
       <button type="submit" class="action primary"> Email me a code </button><p class="form-status" role="alert"></p></form>
-      <button class="action" id="start-setup" type="button">${invitation ? 'Use a different setup key' : 'Set up or change email'}</button>`;
-    view.querySelector('#start-setup').addEventListener('click', beginSetup);
+      ${signup ? '<a class="action" href="/login">Already signed up? Log in</a>' : organizer ? '' : `<button class="action" id="start-setup" type="button">${invitation ? 'Use a different setup key' : 'Set up or change email'}</button>
+      ${invitation ? '' : '<a class="action" href="/signup">Sign up for gifts</a>'}`}`;
+    view.querySelector('#start-setup')?.addEventListener('click', beginSetup);
     bindForm(view.querySelector('form'), async (fields, button) => {
       button.textContent = 'Sending code…';
       try {
-        const result = await api('auth/request', { ...fields, invite: invitation });
+        const result = await api('auth/request', { ...fields, invite: invitation, organizer, signup });
         sender = result.sender || '';
-        name = fields.name.trim();
+        name = fields.name?.trim() || '';
         email = fields.email.trim();
         codeForm();
       } finally {
@@ -362,16 +366,21 @@ function login() {
   const codeForm = () => {
     document.querySelector('#login-intro').textContent = invitation
       ? `We sent an eight-digit code to ${email}. It expires in 10 minutes.`
-      : `If ${email} is your sign-in address, you’ll receive an eight-digit code there. It expires in 10 minutes.`;
+      : `Check ${email} for an eight-digit code. It expires in 10 minutes.`;
     view.innerHTML = `<form><label for="code">Eight-digit code</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" required>
        <button type="submit" class="action primary">Verify and sign in </button><p class="form-status" role="alert"></p></form>
        ${sender ? '<p>Look for an email from ' + escape(sender) + '. If you don’t see it, check Spam.</p>' : ''}
        <div class="inline-actions"><button class="action" id="change-email" type="button">Change email</button><button class="action" id="resend" type="button">Resend code</button>
-       ${invitation ? '' : '<button class="action" id="start-setup" type="button">Set up or change email</button>'}</div>`;
+       ${invitation || organizer || signup ? '' : '<button class="action" id="start-setup" type="button">Set up or change email</button>'}</div>`;
     view.querySelector('#start-setup')?.addEventListener('click', beginSetup);
     view.querySelector('#code').focus();
     bindForm(view.querySelector('form'), async fields => {
-      const result = await api('auth/verify', { ...fields, email, invite: invitation });
+      const result = await api('auth/verify', { ...fields, email, invite: invitation, organizer, signup });
+      if (result.needsEnrollment) {
+        view.innerHTML = '<p>Your email is verified. Sign up for gifts to join this exchange.</p><a class="action primary" href="/signup">Sign up for gifts</a><button class="action" id="start-setup" type="button">Link an existing roster entry</button>';
+        view.querySelector('#start-setup').addEventListener('click', beginSetup);
+        return;
+      }
       location.assign(result.admin ? '/admin' : employeeDestination);
     });
     view.querySelector('#change-email').addEventListener('click', () => { emailForm(); view.querySelector('#email').focus(); });
@@ -379,8 +388,8 @@ function login() {
       const button = event.currentTarget;
       button.disabled = true;
       try {
-        await api('auth/request', { name, email, invite: invitation });
-        showNotice(invitation ? 'Check ' + email + ' for a fresh code.' : 'If this email address is linked, a fresh code will arrive there.');
+        await api('auth/request', { name, email, invite: invitation, organizer, signup });
+        showNotice('Check ' + email + ' for a fresh code.');
       }
       catch (error) { showNotice(error.message, true); }
       finally { button.disabled = false; }
@@ -401,7 +410,8 @@ function mission(data, celebrate = false) {
   const editable = data.event.stage !== 'closed';
   const reveal = data.canReveal && isLive(data);
   const card = recipient
-    ? `<div class="recipient-card"><span class="script">Private delivery</span><p>You’re the Secret Santa for…</p><h2 id="recipient-name" tabindex="-1">${escape(recipient.name)}</h2><p>Your mission is to make their Christmas a little more magical. Remember, it’s our little secret!</p></div>`
+    ? `<div class="recipient-card"><span class="script">Private delivery</span><p>You’re the Secret Santa for…</p><h2 id="recipient-name" tabindex="-1">${escape(recipient.name)}</h2>
+      ${recipient.giftSuggestion ? `<p class="gift-suggestion"><strong>Gift suggestion</strong><br>${escape(recipient.giftSuggestion)}</p>` : ''}</div>`
     : reveal
       ? `<div class="mission-envelope">${envelope()}</div>
          <button type="button" class="action primary" data-reveal> Open My Match</button><p class="reveal-status" role="alert"></p>`
@@ -489,7 +499,7 @@ function admin(data) {
         <label>Gift exchange date and time (IST)<input name="exchangeAt" type="datetime-local" required value="${localTime}"></label></div>
         <label>Rules, one per line<textarea name="rules" rows="4" required maxlength="4000">${escape(data.event.rules)}</textarea></label>
         <button class="action primary" type="submit">Save event settings</button><p class="form-status" role="alert"></p></form>`)}
-      ${misc('Draw controls', `<p>${draft ? 'Launch to draw and lock the active participant list. Send invitations separately from the roster.' : 'The roster and exclusions are locked. Employee assignments are private.'}</p>
+      ${misc('Draw controls', `<p>${draft ? 'Launch to randomly match each active participant with someone else. Participants can then open their private match and see a gift suggestion based on their recipient’s wishlist.' : 'The roster and exclusions are locked. Employee assignments are private.'}</p>
         <div class="inline-actions">${draft ? '<button class="action primary" data-confirm="launch">Launch exchange</button>' :
           (data.event.stage === 'live' ? '<button class="action primary" data-confirm="close">Close exchange</button>' : '') + '<button class="action danger" data-confirm="reset">Reset draw</button>'}</div>`)}
       ${misc('Participants', `<div class="table-scroll"><table><thead><tr><th>Name</th><th>Contact email</th><th>Status</th><th>Actions</th></tr></thead><tbody>
@@ -608,10 +618,14 @@ function admin(data) {
 try {
   session = await api('session');
   if (route === '/') landing(await api('event'));
-  else if (route === '/login') {
+  else if (route === '/signup') {
+    if (session.employee) location.replace(employeeDestination);
+    else login(false, true);
+  } else if (route === '/login') {
     if (session.signedIn && !getInvitation()) location.replace(session.admin ? '/admin' : employeeDestination);
     else login();
-  } else if (!session.signedIn) location.replace('/login');
+  } else if (route === '/admin' && !session.admin) login(true);
+  else if (!session.signedIn) location.replace('/login');
   else if (route === '/mission') {
     mission(await api('dashboard'));
     if (location.hash === '#my-wishlist') document.querySelector('#my-wishlist')?.scrollIntoView();

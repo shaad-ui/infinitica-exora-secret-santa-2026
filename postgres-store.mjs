@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import pg from 'pg';
 import { eventDefaults } from './database.mjs';
 import { initialRoster } from './roster.mjs';
-import { postgresSchema } from './postgres-schema.mjs';
+import { emailVerificationSchema, participantSignupSchema, postgresSchema } from './postgres-schema.mjs';
 
 export function openPostgresStore(connectionString, { seed, adminEmail }, suppliedPool) {
   const pool = suppliedPool ?? new pg.Pool({
@@ -57,6 +57,14 @@ export function openPostgresStore(connectionString, { seed, adminEmail }, suppli
         }
       }
       await run('INSERT INTO santa_schema_version VALUES (1)');
+    }
+    if (!await get('SELECT version FROM santa_schema_version WHERE version=2')) {
+      await active.getStore().query(emailVerificationSchema);
+      await run('INSERT INTO santa_schema_version VALUES (2)');
+    }
+    if (!await get('SELECT version FROM santa_schema_version WHERE version=3')) {
+      await active.getStore().query(participantSignupSchema);
+      await run('INSERT INTO santa_schema_version VALUES (3)');
     }
     await run("DELETE FROM sessions WHERE email IN (SELECT email FROM users WHERE role='admin' AND email<>?)", adminEmail || '');
     await run("UPDATE users SET role='employee' WHERE role='admin' AND email<>?", adminEmail || '');

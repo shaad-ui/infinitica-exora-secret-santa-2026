@@ -90,3 +90,22 @@ CREATE TABLE participant_claims (
   attempts INTEGER NOT NULL DEFAULT 0
 );
 `;
+
+export const emailVerificationSchema = `
+CREATE TABLE email_verifications (
+  lookup_key TEXT PRIMARY KEY,
+  digest TEXT NOT NULL,
+  expires_at BIGINT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0
+);
+`;
+
+export const participantSignupSchema = `
+CREATE TABLE participant_signups (
+  email TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  digest TEXT NOT NULL,
+  expires_at BIGINT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0
+);
+`;

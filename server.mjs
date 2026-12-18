@@ -10,6 +10,27 @@ import { draw, DrawError } from './draw.mjs';
 import { parseRosterCsv } from './csv.mjs';
 
 export const wishlistFields = ['hobbies','gifts','snacks','colours','preferences','avoid'];
+const giftSuggestionPrompts = {
+  gifts: 'Start with this gift preference',
+  hobbies: 'Look for a small accessory or kit related to',
+  snacks: 'Put together a small treat box featuring',
+  preferences: 'Choose a gift that fits this preference',
+  colours: 'Use this colour preference when choosing or wrapping the gift'
+};
+
+function giftSuggestion(wishlist) {
+  let suggestion = 'Pick a small, thoughtful gift within the exchange budget.';
+  for (const [key, prompt] of Object.entries(giftSuggestionPrompts)) {
+    if (typeof wishlist[key] !== 'string' || !wishlist[key].trim()) continue;
+    const words = wishlist[key].trim().replace(/\s+/g, ' ');
+    const excerpt = Array.from(words).slice(0, 80).join('');
+    suggestion = `${prompt}: “${excerpt}${excerpt.length < words.length ? '…' : ''}”.`;
+    break;
+  }
+  return typeof wishlist.avoid === 'string' && wishlist.avoid.trim()
+    ? `${suggestion} Check their “Things to avoid” list before buying.` : suggestion;
+}
+
 const statuses = ['planning', 'purchased', 'ready'];
 const digest = value => createHash('sha256').update(value).digest('hex');
 const assetRoot = new URL('./public/', import.meta.url);
@@ -181,6 +202,8 @@ export function createApplication(env = process.env, { store } = {}) {
   const loginEligible = email => get(`SELECT email, role FROM users WHERE email=?
     AND (role='admin' OR EXISTS (SELECT 1 FROM participants WHERE email=users.email AND active=1))`, email);
   const codeDigest = (email, code) => createHmac('sha256', otpKey).update(email + ':' + code).digest('hex');
+  const signupCodeDigest = (email, code) => createHmac('sha256', otpKey).update('signup:' + email + ':' + code).digest('hex');
+  const emailLookupKey = email => createHmac('sha256', otpKey).update('unlinked-email:' + email).digest('hex');
   const sessionToken = request => {
     const match = request.headers.cookie?.match(/(?:^|;\s*)santa_session=([a-f0-9]{64})(?:;|$)/);
     return match ? digest(match[1]) : null;
@@ -209,6 +232,8 @@ export function createApplication(env = process.env, { store } = {}) {
     await run('DELETE FROM rate_limits WHERE expires_at<=?', now);
     await run('DELETE FROM sessions WHERE expires_at<=?', now);
     await run('DELETE FROM login_codes WHERE expires_at<=?', now);
+    await run('DELETE FROM email_verifications WHERE expires_at<=?', now);
+    await run('DELETE FROM participant_signups WHERE expires_at<=?', now);
     await run('DELETE FROM participant_claims WHERE expires_at<=?', now);
   };
   const cleanupSafely = () => db.ready.then(cleanup).catch(() => console.error('Secret Santa database cleanup failed.'));
@@ -222,11 +247,12 @@ export function createApplication(env = process.env, { store } = {}) {
       JOIN participants p ON p.id=a.recipient LEFT JOIN wishlists w ON w.participant=p.id
       LEFT JOIN gift_progress g ON g.event_id=a.event_id AND g.giver=a.giver
       WHERE a.event_id=1 AND a.giver=?`, person.id);
+    const wishlist = pick?.revealed_at ? JSON.parse(pick.wishlist || '{}') : null;
     return {
       name: person.name,
       event: await event(),
       canReveal: Boolean(pick),
-      recipient: pick?.revealed_at ? { name: pick.name, wishlist: JSON.parse(pick.wishlist || '{}') } : null,
+      recipient: wishlist ? { name: pick.name, wishlist, giftSuggestion: giftSuggestion(wishlist) } : null,
       progress: pick?.progress || 'planning',
       wishlist: JSON.parse((await get('SELECT content FROM wishlists WHERE participant=?', person.id))?.content || '{}'),
       inbox: await all(`SELECT m.id, m.question, m.answer FROM messages m JOIN assignments a USING(event_id,giver)
@@ -346,10 +372,31 @@ export function createApplication(env = process.env, { store } = {}) {
     if (method === 'POST' && path === '/api/auth/request') {
       const email = normalizeEmail(body.email);
       requireValue(config.mailMode !== 'disabled', 'Email delivery is unavailable right now. Ask your organizer when it will be ready.', 503);
-      const claim = claimDigest(body.invite);
+      const claim = body.signup === true ? null : claimDigest(body.invite);
       const address = request.socket.remoteAddress;
       await rate('request-ip:' + address, 80, 15 * minute);
       await rate('request-mail:' + email, 4, 15 * minute);
+      if (body.signup === true) {
+        const name = string(body.name, 120, 'full name');
+        const code = String(randomInt(100_000_000)).padStart(8, '0');
+        const hashed = signupCodeDigest(email, code);
+        await rate('unlinked-mail-global', 50, 60 * minute);
+        await transaction(async () => {
+          await keepDraft();
+          await run(`INSERT INTO participant_signups (email,name,digest,expires_at) VALUES (?,?,?,?)
+            ON CONFLICT(email) DO UPDATE SET name=excluded.name,digest=excluded.digest,expires_at=excluded.expires_at,attempts=0`,
+            email, name, hashed, Date.now() + 10 * minute);
+        });
+        try {
+          await sendMail(config, email, 'INFINITICA x EXORA Secret Santa login code',
+            `A Secret Santa signup was requested for ${name}.\n\nSignup code: ${code}\n\nEnter this code on the Sign up for gifts page within 10 minutes. If you didn’t request it, you can ignore this email.`,
+            'signup-' + randomBytes(20).toString('hex'));
+        } catch (error) {
+          await run('DELETE FROM participant_signups WHERE email=? AND digest=?', email, hashed);
+          throw error;
+        }
+        return { ok: true, sender: config.gmailFrom?.address };
+      }
       if (claim) await rate('request-invite:' + claim, 8, 15 * minute);
       const account = claim ? await claimPerson(claim, email) : await loginEligible(email);
       if (claim) {
@@ -359,14 +406,20 @@ export function createApplication(env = process.env, { store } = {}) {
           requireValue(comparableName(account.name) === comparableName(supplied), 'Enter the full name on the employee roster.');
         }
       }
-      if (account) {
+      const organizerLogin = body.organizer === true;
+      if (organizerLogin && account?.role !== 'admin') return { ok: true, sender: config.gmailFrom?.address };
+      if (!claim && !account) await rate('unlinked-mail-global', 50, 60 * minute);
+      {
         const code = String(randomInt(100_000_000)).padStart(8, '0');
         const hashed = codeDigest(email, code);
+        const lookupKey = emailLookupKey(email);
         if (claim) {
           await run('UPDATE participant_claims SET email=?,code_digest=?,code_expires_at=?,attempts=0 WHERE digest=?',
             email, hashed, Date.now() + 10 * minute, claim);
-        } else {
+        } else if (account) {
           await run('INSERT INTO login_codes VALUES (?,?,?,0) ON CONFLICT(email) DO UPDATE SET digest=excluded.digest,expires_at=excluded.expires_at,attempts=0', email, hashed, Date.now() + 10 * minute);
+        } else {
+          await run('INSERT INTO email_verifications VALUES (?,?,?,0) ON CONFLICT(lookup_key) DO UPDATE SET digest=excluded.digest,expires_at=excluded.expires_at,attempts=0', lookupKey, hashed, Date.now() + 10 * minute);
         }
         const delivery = sendMail(config, email, 'INFINITICA x EXORA Secret Santa login code',
           [
@@ -377,37 +430,61 @@ export function createApplication(env = process.env, { store } = {}) {
           ].join('\n\n'),
           'login-' + randomBytes(20).toString('hex')).catch(async error => {
           if (claim) await run('UPDATE participant_claims SET code_digest=NULL,code_expires_at=NULL WHERE digest=? AND code_digest=?', claim, hashed);
-          else await run('DELETE FROM login_codes WHERE email=? AND digest=?', email, hashed);
+          else if (account) await run('DELETE FROM login_codes WHERE email=? AND digest=?', email, hashed);
+          else await run('DELETE FROM email_verifications WHERE lookup_key=? AND digest=?', lookupKey, hashed);
           if (claim) throw error;
           console.error('Secret Santa email delivery failed.', error.status || 'unexpected');
         });
         pendingMail.add(delivery);
         void delivery.then(() => pendingMail.delete(delivery), () => pendingMail.delete(delivery));
-        if (claim || databaseUrl || config.secure) await delivery;
+        if (claim || databaseUrl || config.secure || config.mailMode === 'file') await delivery;
       }
       return { ok: true, sender: config.gmailFrom?.address };
     }
     if (method === 'POST' && path === '/api/auth/verify') {
       const email = normalizeEmail(body.email);
-      const claim = claimDigest(body.invite);
+      const claim = body.signup === true ? null : claimDigest(body.invite);
       const code = string(body.code, 8, 'verification code');
+      const signup = body.signup === true;
       await rate('verify-ip:' + request.socket.remoteAddress, 120, 15 * minute);
       await rate('verify-email:' + email, 15, 15 * minute);
       if (claim) await rate('verify-invite:' + claim, 15, 15 * minute);
       const token = await transaction(async () => {
         const person = claim ? await claimPerson(claim, email) : null;
-        const current = claim
+        const account = claim ? null : await loginEligible(email);
+        if (body.organizer === true && (claim || account?.role !== 'admin')) return null;
+        const lookupKey = emailLookupKey(email);
+        const unlinked = !signup && !claim && !account;
+        const current = signup
+          ? await get('SELECT name,digest,expires_at,attempts FROM participant_signups WHERE email=?', email)
+          : claim
           ? await get('SELECT code_digest AS digest,code_expires_at AS expires_at,attempts FROM participant_claims WHERE digest=? AND email=?', claim, email)
-          : await get('SELECT digest,expires_at,attempts FROM login_codes WHERE email=?', email);
+          : unlinked ? await get('SELECT digest,expires_at,attempts FROM email_verifications WHERE lookup_key=?', lookupKey)
+            : await get('SELECT digest,expires_at,attempts FROM login_codes WHERE email=?', email);
         if (!current?.digest || current.expires_at <= Date.now() || current.attempts >= 5
-            || (claim ? !person : !await loginEligible(email))) return null;
-        const matches = timingSafeEqual(Buffer.from(codeDigest(email, code), 'hex'), Buffer.from(current.digest, 'hex'));
+            || (claim && !person)) return null;
+        const expected = signup ? signupCodeDigest(email, code) : codeDigest(email, code);
+        const matches = timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(current.digest, 'hex'));
         if (!matches) {
-          if (claim) await run('UPDATE participant_claims SET attempts=attempts+1 WHERE digest=?', claim);
+          if (signup) await run('UPDATE participant_signups SET attempts=attempts+1 WHERE email=?', email);
+          else if (claim) await run('UPDATE participant_claims SET attempts=attempts+1 WHERE digest=?', claim);
+          else if (unlinked) await run('UPDATE email_verifications SET attempts=attempts+1 WHERE lookup_key=?', lookupKey);
           else await run('UPDATE login_codes SET attempts=attempts+1 WHERE email=?', email);
           return null;
         }
-        if (claim) {
+        if (unlinked) {
+          await run('DELETE FROM email_verifications WHERE lookup_key=?', lookupKey);
+          return { needsEnrollment: true };
+        }
+        if (signup) {
+          const participant = await get('SELECT active FROM participants WHERE email=?', email);
+          requireValue(!participant || participant.active, 'Contact your organizer to restore your roster entry.', 403);
+          if (!participant && account?.role !== 'admin') {
+            await keepDraft();
+            await saveParticipant({ name: current.name, email });
+          }
+          await run('DELETE FROM participant_signups WHERE email=?', email);
+        } else if (claim) {
           await run("INSERT INTO users VALUES (?, 'employee') ON CONFLICT(email) DO NOTHING", email);
           await run('UPDATE participants SET email=? WHERE id=?', email, person.id);
           if (person.email && person.email !== email) {
@@ -422,6 +499,7 @@ export function createApplication(env = process.env, { store } = {}) {
         return fresh;
       });
       requireValue(token, 'That code is invalid or expired. Check the code or request a new one.', 401);
+      if (token.needsEnrollment) return { ok: true, needsEnrollment: true };
       response.setHeader('Set-Cookie', sessionCookie(token, 7 * day / 1000));
       return { ok: true, admin: (await loginEligible(email)).role === 'admin' };
     }
@@ -580,7 +658,7 @@ export function createApplication(env = process.env, { store } = {}) {
     });
   }
 
-  const documents = new Set(['/', '/login', '/mission', '/admin']);
+  const documents = new Set(['/', '/login', '/signup', '/mission', '/admin']);
   const assets = new Map([
     ['/styles.css','text/css; charset=utf-8'],
     ['/app.js','text/javascript; charset=utf-8'],

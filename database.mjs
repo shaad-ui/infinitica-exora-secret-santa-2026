@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { initialRoster } from './roster.mjs';
+import { emailVerificationSchema, participantSignupSchema } from './postgres-schema.mjs';
 
 export const eventDefaults = [
   'Infinitica Secret Santa 2026', '2026-12-24T11:30:00.000Z', 1000,
@@ -43,6 +44,14 @@ export function openDatabase(path, { seed = true, adminEmail } = {}) {
     if (get('PRAGMA user_version').user_version === 1) {
       db.exec(readFileSync(new URL('./migrations/002-participant-claims.sql', import.meta.url), 'utf8'));
       db.exec('PRAGMA user_version = 2');
+    }
+    if (get('PRAGMA user_version').user_version === 2) {
+      db.exec(emailVerificationSchema);
+      db.exec('PRAGMA user_version = 3');
+    }
+    if (get('PRAGMA user_version').user_version === 3) {
+      db.exec(participantSignupSchema);
+      db.exec('PRAGMA user_version = 4');
     }
     run("DELETE FROM sessions WHERE email IN (SELECT email FROM users WHERE role='admin' AND email<>?)", adminEmail || '');
     run("UPDATE users SET role='employee' WHERE role='admin' AND email<>?", adminEmail || '');

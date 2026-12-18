@@ -16,6 +16,11 @@
   status = 200
 
 [[redirects]]
+  from = "/signup"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
   from = "/mission"
   to = "/index.html"
   status = 200

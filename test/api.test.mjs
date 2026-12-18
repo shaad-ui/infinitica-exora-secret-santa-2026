@@ -96,8 +96,9 @@ test(engine + ': passwordless accounts, role checks, event lifecycle and anonymo
   assert.equal(revealed.status, 200);
   assert.equal(revealed.data.name, 'Test A');
   assert.ok(revealed.data.recipient && revealed.data.recipient.name !== 'Test A');
-  assert.deepEqual(Object.keys(revealed.data.recipient).sort(), ['name','wishlist']);
+  assert.deepEqual(Object.keys(revealed.data.recipient).sort(), ['giftSuggestion','name','wishlist']);
   assert.equal(revealed.data.recipient.wishlist.snacks, 'Ginger biscuits');
+  assert.match(revealed.data.recipient.giftSuggestion, /Ginger biscuits/);
   assert.equal((await api('dashboard', undefined, b)).data.recipient, null);
   assert.equal((await api('question', { question: 'Would you like a book?', id: personA.id }, a)).status, 200);
   const question = (await api('dashboard', undefined, b)).data.inbox[0];
@@ -121,6 +122,30 @@ test(engine + ': passwordless accounts, role checks, event lifecycle and anonymo
   assert.equal(reset.progress, 'planning');
 });
 }
+test('gift signup adds a participant only after email verification and never duplicates the roster entry', async t => {
+  const app = await fixture();
+  t.after(() => app.close());
+  const admin = (await app.auth(adminEmail)).cookie;
+  const email = 'new-gift-participant@outlook.com';
+  const signup = { signup: true, name: 'New Gift Participant', email };
+  assert.equal((await app.api('auth/request', signup)).status, 200);
+  assert.equal((await app.api('admin', undefined, admin)).data.participants.length, 0);
+  const code = await app.codeFor(email);
+  assert.equal((await app.api('auth/verify', { email, code })).status, 401);
+  const verified = await app.api('auth/verify', { ...signup, name: 'Different Name', code });
+  assert.equal(verified.status, 200);
+  assert.ok(verified.cookie);
+  assert.equal((await app.api('auth/verify', { ...signup, code })).status, 401);
+  assert.equal((await app.api('auth/request', { ...signup, name: 'Different Name' })).status, 200);
+  const freshCode = await app.codeFor(email, code);
+  assert.equal((await app.api('auth/verify', { ...signup, code: freshCode })).status, 200);
+  const roster = (await app.api('admin', undefined, admin)).data.participants;
+  assert.deepEqual(roster.map(person => [person.name, person.email]), [[signup.name, email]]);
+  await app.api('admin/participant', { name: 'Second Participant' }, admin);
+  assert.equal((await app.api('admin/launch', { confirm: 'LAUNCH' }, admin)).status, 200);
+  assert.equal((await app.api('auth/request', { ...signup, email: 'late-signup@example.test' })).status, 409);
+});
+
 test('self-service setup proves the roster email before the chosen inbox can be linked', async t => {
   const app = await fixture();
   t.after(() => app.close());
@@ -281,6 +306,14 @@ test('Gmail SMTP sends codes to registered employees on other mail providers ove
   const roster = await api('admin/participant', { name: 'SMTP login test', email: contact }, organizer.cookie);
   const unlinked = 'unlinked-employee@outlook.com';
   assert.equal((await api('auth/request', { email: unlinked })).status, 200);
+  assert.ok(codes.has(unlinked));
+  const unlinkedCode = codes.get(unlinked);
+  const verification = await api('auth/verify', { email: unlinked, code: unlinkedCode });
+  assert.deepEqual(verification.data, { ok: true, needsEnrollment: true });
+  assert.equal(verification.cookie, undefined);
+  assert.equal((await api('auth/verify', { email: unlinked, code: unlinkedCode })).status, 401);
+  codes.delete(unlinked);
+  assert.equal((await api('auth/request', { email: unlinked, organizer: true })).status, 200);
   assert.equal(codes.has(unlinked), false);
   assert.equal((await api('auth/request', { email: contact })).status, 200);
   assert.ok((await api('auth/verify', { email: contact, code: codes.get(contact) })).cookie);

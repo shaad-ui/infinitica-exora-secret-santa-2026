@@ -406,6 +406,7 @@ textarea { resize: vertical; }
 .recipient-card { margin-top: 16px; width: min(100%, 624px); padding: 24px; color: var(--ink); background: var(--cream); border: 4px double var(--santa-red-deep); }
 .recipient-card h2 { margin: 16px auto; font-size: clamp(2rem, 5.5vw, 4rem); }
 .recipient-card p { margin-inline: auto; }
+.gift-suggestion { overflow-wrap: anywhere; }
 .recipient-card .script { color: var(--santa-red-deep); }
 .dashboard-summary { display: flex; flex-wrap: wrap; gap: 16px 40px; margin-block: 40px 24px; padding-block: 16px; border-block: 1px solid var(--line); }
 .dashboard-summary > div { display: grid; gap: 4px; }
