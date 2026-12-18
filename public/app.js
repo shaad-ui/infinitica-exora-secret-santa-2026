@@ -26,9 +26,10 @@ function shell(content, poster = false) {
   const destination = session.employee ? '/mission' : session.admin ? '/admin' : '/login';
   const wordmark = '<span>INFINITICA</span> <span class="brand-cross">x</span> <span>EXORA</span>';
   const home = '<a class="brand" href="/" aria-label="INFINITICA x EXORA Secret Santa home">' + wordmark + '</a>';
+  const headerBrand = '<a class="brand header-brand" href="/" aria-label="Secret Santa home, hosted by EXORA and INFINITICA"><strong>SECRET SANTA</strong><span>Hosted by EXORA × INFINITICA</span></a>';
   const links = poster ? '<a href="/#about">About</a><a href="/#how">How it works</a><a href="/#faq">FAQ</a>'
     : session.admin && session.employee ? '<a href="' + (route === '/admin' ? '/mission">My exchange' : '/admin">Admin') + '</a>' : '';
-  app.innerHTML = `<header class="site-header ${poster ? 'on-poster' : ''}">${home}
+  app.innerHTML = `<header class="site-header ${poster ? 'on-poster' : ''}">${headerBrand}
   <nav aria-label="Main navigation">${links}</nav><div class="header-actions">${session.signedIn && !poster
     ? '<button class="text-action" type="button" id="logout">Sign out</button>'
     : '<a href="' + destination + '">' + (session.employee ? 'My exchange' : session.admin ? 'Admin' : 'Log in') + '</a>'}</div></header>

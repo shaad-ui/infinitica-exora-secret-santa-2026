@@ -22,7 +22,9 @@ test('desktop and mobile landing, email sign-in and accessible gift reveal', asy
   await page.evaluate(() => document.fonts.ready);
   assert.ok(await page.evaluate(() => document.fonts.check('700 32px "Libre Baskerville"')));
   assert.ok(await page.evaluate(() => document.fonts.check('400 22px "Petit Formal Script"')));
-  await page.getByRole('link', { name: 'INFINITICA x EXORA Secret Santa home' }).first().waitFor();
+  const brand = page.getByRole('link', { name: 'Secret Santa home, hosted by EXORA and INFINITICA' });
+  await brand.getByText('SECRET SANTA', { exact: true }).waitFor();
+  await brand.getByText('Hosted by EXORA × INFINITICA', { exact: true }).waitFor();
   const snow = page.locator('.poster-snow');
   await snow.waitFor();
   await page.waitForFunction(() => document.querySelector('.poster-snow').dataset.running === 'true');
