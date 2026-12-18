@@ -38,16 +38,29 @@ test('CSV supports quotes, CRLF and field validation', () => {
   assert.throws(() => parseRosterCsv('name,email\n"Bad,example@example.test'));
 });
 
-function testPostgres(t) {
+function testPostgres(t, beforeConnect = () => {}) {
   const postgres = new PGlite();
   const query = (statement, params) => statement.trimStart().startsWith('CREATE TABLE events')
     ? postgres.exec(statement)
     : postgres.query(statement, params);
   const client = { query, release() {} };
-  const pool = { query, connect: async () => client, end: async () => {} };
+  const pool = { query, connect: async () => { beforeConnect(); return client; }, end: async () => {} };
   t.after(() => postgres.close());
   return () => openPostgresStore(null, { seed: false, adminEmail }, pool);
 }
+
+test('PostgreSQL initialization can recover after the first connection times out', async t => {
+  let attempts = 0;
+  const open = testPostgres(t, () => {
+    if (++attempts === 1) throw new Error('Connection timed out');
+  });
+  const store = open();
+  t.after(() => store.close());
+  await assert.rejects(store.ready, /Connection timed out/);
+  await Promise.all([store.ready, store.ready]);
+  assert.equal(attempts, 2);
+  assert.ok(await store.get('SELECT id FROM events WHERE id=1'));
+});
 
 for (const engine of ['SQLite', 'PostgreSQL']) {
 test(engine + ': passwordless accounts, role checks, event lifecycle and anonymous data isolation', async t => {

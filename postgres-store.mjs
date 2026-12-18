@@ -8,7 +8,7 @@ export function openPostgresStore(connectionString, { seed, adminEmail }, suppli
   const pool = suppliedPool ?? new pg.Pool({
     connectionString,
     max: 4,
-    connectionTimeoutMillis: 5000,
+    connectionTimeoutMillis: 15000,
     idleTimeoutMillis: 10000,
     allowExitOnIdle: true
   });
@@ -45,7 +45,7 @@ export function openPostgresStore(connectionString, { seed, adminEmail }, suppli
     }
   }
 
-  const ready = transaction(async () => {
+  const initialize = () => transaction(async () => {
     await run('CREATE TABLE IF NOT EXISTS santa_schema_version (version integer PRIMARY KEY)');
     if (!await get('SELECT version FROM santa_schema_version WHERE version=1')) {
       await active.getStore().query(postgresSchema);
@@ -70,5 +70,14 @@ export function openPostgresStore(connectionString, { seed, adminEmail }, suppli
     await run("UPDATE users SET role='employee' WHERE role='admin' AND email<>?", adminEmail || '');
     if (adminEmail) await run("INSERT INTO users VALUES (?, 'admin') ON CONFLICT(email) DO UPDATE SET role='admin'", adminEmail);
   });
-  return { ready, get, all, run, transaction, close: () => pool.end() };
+  let ready;
+  return {
+    get ready() {
+      return ready ??= initialize().catch(error => {
+        ready = undefined;
+        throw error;
+      });
+    },
+    get, all, run, transaction, close: () => pool.end()
+  };
 }

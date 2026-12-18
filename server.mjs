@@ -703,7 +703,8 @@ export function createApplication(env = process.env, { store } = {}) {
   server.requestTimeout = 30_000;
   server.headersTimeout = 15_000;
   return {
-    server, config, respond, ready: db.ready,
+    server, config, respond,
+    get ready() { return db.ready; },
     async close() {
       clearInterval(maintenance);
       server.closeAllConnections();
