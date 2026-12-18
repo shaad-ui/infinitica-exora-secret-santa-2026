@@ -6,7 +6,7 @@ import { initialRoster } from './roster.mjs';
 import { emailVerificationSchema, participantSignupSchema } from './postgres-schema.mjs';
 
 export const eventDefaults = [
-  'Infinitica Secret Santa 2026', '2026-12-24T11:30:00.000Z', 1000,
+  'Infinitica Secret Santa 2026', '2026-12-23T11:30:00.000Z', 1000,
   'Keep your recipient a secret.\nStay within the gift budget.\nWrap your gift and label it with your recipient’s name.\nBring your gift to the exchange.'
 ];
 

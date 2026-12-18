@@ -170,8 +170,21 @@ p { max-width: 52ch; }
   background: var(--santa-red-deep);
   box-shadow: 7vw 33vh 0 2px var(--santa-red-deep), 13vw 9vh 0 -1px var(--santa-red-deep), 26vw 57vh 0 2px var(--santa-red-deep), 56vw 2vh 0 1px var(--santa-red-deep), 61vw 24vh 0 -1px var(--santa-red-deep), 73vw 10vh 0 3px var(--santa-red-deep), 69vw 47vh 0 1px var(--santa-red-deep), 52vw 56vh 0 -2px var(--santa-red-deep), 9vw 48vh 0 2px var(--santa-red-deep);
 }
-.poster-event { position: absolute; z-index: 1; bottom: 24px; display: flex; gap: 16px; justify-content: center; font-size: 1rem; line-height: 1.4; }
-.poster-event span + span { padding-left: 16px; border-left: 1px solid currentColor; }
+.poster-event {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  max-width: 100%;
+  margin-top: 24px;
+  padding: 14px clamp(12px, 3vw, 28px);
+  background: var(--cream);
+  color: var(--ink);
+  border: 3px double var(--santa-red-deep);
+}
+.poster-event time { font-weight: 700; font-size: clamp(.85rem, 2vw, 1.1rem); }
+.poster-event .countdown { gap: clamp(5px, 1.8vw, 14px); }
+.poster-event .time-value, .poster-event .time-colon { font-size: clamp(1.15rem, 3.2vw, 1.65rem); }
+.poster-event .time-label, .poster-budget { font-size: clamp(.7rem, 1.4vw, .9rem); }
 
 .poster-snow {
   position: absolute;
@@ -289,7 +302,6 @@ p { max-width: 52ch; }
 .faq summary::-webkit-details-marker { display: none; }
 .faq summary::after { content: '+'; flex: 0 0 auto; font-weight: 400; color: var(--santa-red-deep); }
 .faq details[open] summary::after { content: '−'; }
-.faq-countdown { margin-top: 16px; }
 .faq details > div { padding: 0 24px 24px 0; }
 .rules { padding-inline-start: 24px; margin-block: 0; }
 .rules li + li { margin-top: 8px; }
@@ -468,9 +480,6 @@ dialog h2 { font-size: 2rem; }
   .poster-tree { width: clamp(195px, 45vw, 304px); bottom: -8%; }
   .tree-left { left: -21%; }
   .tree-right { right: -21%; }
-  .poster-event { bottom: 24px; gap: 8px; padding-inline: 8px; text-align: left; }
-  .poster-event span + span { padding-left: 8px; }
-  .poster-event { background: var(--santa-red); padding-block: 4px; }
   .how, .wish-band, .reveal-band, .faq { padding-block: 64px; }
   .steps { display: grid; gap: 0; padding-top: 16px; }
   .steps li { display: grid; grid-template-columns: 104px 1fr; align-items: center; gap: 16px; padding-block: 24px; }

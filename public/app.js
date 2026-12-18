@@ -131,7 +131,7 @@ function landing(event) {
     ['gift', 'Bring a gift', 'Wrap something thoughtful and bring it to the exchange.']
   ];
   const faq = [
-    ['When is the exchange?', `<p>${exchangeDate(event.exchangeAt)} at ${exchangeTime(event.exchangeAt)} IST.</p><div class="faq-countdown">${countdown('Countdown to the exchange')}</div>`],
+    ['When is the exchange?', `<p>${exchangeDate(event.exchangeAt)} at ${exchangeTime(event.exchangeAt)} IST.</p>`],
     ['What’s the gift budget?', `<p>Keep your gift within ${currency(event.budget)}.</p>`],
     ['What are the exchange rules?', ruleList(event.rules)],
     ['How do I keep my match secret?', '<p>Log in and open the envelope somewhere private. If you ask your recipient a question, leave out clues that might give you away.</p>'],
@@ -149,9 +149,13 @@ function landing(event) {
         <p>Draw names. Swap wish lists. Keep the secret.</p>
         <a class="action primary" href="${destination}" ${session.signedIn ? '' : 'data-login-transition'}>${session.signedIn ? 'Open my exchange' : 'Find my match'}</a>
         ${!session.signedIn && event.stage === 'draft' ? '<a class="action" href="/signup">Sign up for gifts</a>' : ''}
+        <div class="poster-event">
+          <time datetime="${escape(event.exchangeAt)}">${exchangeDate(event.exchangeAt)} at ${exchangeTime(event.exchangeAt).toUpperCase()} IST</time>
+          ${countdown('Countdown to the exchange')}
+          <span class="poster-budget">Gift budget ${currency(event.budget)}</span>
+        </div>
       </div>
       <button class="snowfall-toggle" id="snowfall-toggle" type="button">Pause snowfall</button>
-      <div class="poster-event"><span>${exchangeDate(event.exchangeAt)}</span><span>Gift budget ${currency(event.budget)}</span></div>
     </section>
     <section class="how" id="how"><div class="section-wrap">
       <h2>How it works</h2>
@@ -443,7 +447,7 @@ function mission(data, celebrate = false) {
         ${message.answer ? '<p>' + escape(message.answer) + '</p>' : isLive(data) ? `<form data-mutation="reply"><input type="hidden" name="id" value="${message.id}"><label>Your reply<textarea name="answer" required maxlength="500" rows="2"></textarea></label><button type="submit" class="action">Send reply</button><p class="form-status" role="alert"></p></form>` : ''}</article>`).join('') : '<p>No questions yet.</p>')}
       ${misc('Exchange rules', ruleList(data.event.rules), 'wide')}
     </div></main>`);
-  startCountdown('2026-12-24T18:30:00.000Z');
+  startCountdown(data.event.exchangeAt);
   if (celebrate) {
 
     document.querySelector('#recipient-name').focus({ preventScroll: true });

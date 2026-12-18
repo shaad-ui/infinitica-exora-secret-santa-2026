@@ -19,6 +19,9 @@ test('desktop and mobile landing, email sign-in and accessible gift reveal', asy
   page.on('pageerror', error => errors.push(error.name));
   await page.goto(app.base);
   await page.getByRole('heading', { level: 1, name: /Secret Santa\?/ }).waitFor();
+  const heroEvent = page.locator('.hero .poster-event');
+  await heroEvent.getByText(/23 December 2026 at 5:00 PM IST/i).waitFor();
+  assert.equal(await heroEvent.locator('.countdown .time-value').count(), 4);
   await page.evaluate(() => document.fonts.ready);
   assert.ok(await page.evaluate(() => document.fonts.check('700 32px "Libre Baskerville"')));
   assert.ok(await page.evaluate(() => document.fonts.check('400 22px "Petit Formal Script"')));
